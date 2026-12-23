@@ -1,0 +1,42 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>بلوت</title>
+<style>
+body{margin:0;font-family:system-ui;background:#0f4c3a;color:#fff;text-align:center;padding:12px}
+input,button{font:inherit;padding:10px 14px;margin:4px;border-radius:8px;border:0}
+button{background:#e8c468;color:#1b1b1b}
+.c{background:#fff;color:#111;min-width:52px;height:74px;font-size:20px;direction:ltr}
+.red{color:#c0182b}.c:disabled{opacity:.45}
+#table{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:16px auto;max-width:360px;direction:ltr}
+.seat{min-height:105px}.turn{outline:2px solid #e8c468;border-radius:8px}
+</style>
+<div id="app"><h1>بلوت الربع</h1>
+<input id="name" placeholder="اسمك"><br><input id="code" placeholder="رمز الغرفة" inputmode="numeric"><br>
+<button onclick="join(code.value)">ادخل الغرفة</button><button onclick="join('')">غرفة جديدة</button></div>
+<p id="err"></p>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const so=io(),$=id=>document.getElementById(id);
+let token=sessionStorage.t||(sessionStorage.t=Math.random().toString(36).slice(2)+Date.now()),room='',nick='';
+function join(c){nick=$('name')?$('name').value:nick;so.emit('join',{code:c,name:nick,token});}
+so.on('connect',()=>{if(room)join(room);});
+so.on('err',m=>$('err').textContent=m);
+const esc=s=>String(s).replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
+const card=(c,attr='disabled style="opacity:1"')=>`<button class="c ${'♥♦'.includes(c.s)?'red':''}" ${attr}>${c.r}${c.s}</button>`;
+so.on('state',s=>{room=s.code;$('err').textContent='';
+ if(s.phase==='wait'){$('app').innerHTML=`<h2>رمز الغرفة: ${s.code}</h2><p>${s.names.map(esc).join('<br>')}</p><p>ننتظر ${4-s.names.length} لاعبين</p>`;return;}
+ const seat=k=>{const p=(s.me+k)%4,t=s.table.find(x=>x.p===p);
+  return `<div class="seat ${s.turn===p?'turn':''}">${esc(s.names[p])}<br>${t?card(t.c):''}</div>`;};
+ const us=s.me%2,mine=s.turn===s.me;
+ let h=`<p>غرفة ${s.code} | لنا ${s.score[us]} | لهم ${s.score[1-us]}</p><p>${esc(s.msg)}</p>
+ <div id="table"><div></div>${seat(2)}<div></div>${seat(3)}<div></div>${seat(1)}<div></div>${seat(0)}<div></div></div>`;
+ if(s.phase==='bid'){h+=`<p>ورقة الأرض</p>${card(s.floor)}<p>`;
+  if(mine){h+=`<button onclick="bid('sun')">صن</button>`;
+   if(s.round===1)h+=`<button onclick="bid('hokm')">حكم</button>`;
+   else for(const x of '♠♥♦♣')if(x!==s.floor.s)h+=`<button onclick="bid('hokm','${x}')">حكم ${x}</button>`;
+   h+=`<button onclick="bid('pass')">بس</button>`;}
+  h+='</p>';}
+ if(s.phase==='over')h+=`<button onclick="so.emit('again')">لعبة جديدة</button>`;
+ h+='<div dir="ltr">'+s.hand.map(c=>card(c,s.legal.includes(c.r+c.s)?`onclick="so.emit('play','${c.r+c.s}')"`:'disabled')).join('')+'</div>';
+ $('app').innerHTML=h;});
+function bid(type,suit){so.emit('bid',{type,suit});}
+</script></html>
